@@ -10,6 +10,7 @@ use Symfony\Component\Finder\Finder;
 use function array_unique;
 use function dirname;
 use function file_exists;
+use function hash_file;
 use function realpath;
 use function sha1;
 use function sprintf;
@@ -123,6 +124,43 @@ final class FileFinder
         return sha1(sprintf(
             'config-%s',
             $configFiles->getIterator()->current()->getMTime(),
+        ));
+    }
+
+    /**
+     * Generate a cache key determined by composer.lock hash, newest app PHP file mtime, and includeTestOnly.
+     *
+     * @return non-empty-string
+     */
+    public function getClassMapCacheKey(): string
+    {
+        // Hash composer.lock (changes on any dependency update)
+        $composerLock = dirname($this->getAppRootDirectory()) . '/composer.lock';
+        $lockHash = file_exists($composerLock) ? hash_file('sha256', $composerLock) : 'no-lock';
+
+        // Hash newest file mtime in app directories
+        $appDirs = $this->getAppDirectories();
+
+        $appMtime = 0;
+
+        if ($appDirs !== []) {
+            $appFiles = Finder::create()
+                ->in($appDirs)
+                ->files()
+                ->name('*.php')
+                ->sortByModifiedTime()
+                ->reverseSorting();
+
+            if ($appFiles->hasResults()) {
+                $appMtime = $appFiles->getIterator()->current()->getMTime();
+            }
+        }
+
+        return sha1(sprintf(
+            'classmap-%s-%d-%s',
+            $lockHash,
+            $appMtime,
+            $this->includeTestOnly ? '1' : '0',
         ));
     }
 

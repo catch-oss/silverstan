@@ -51,33 +51,60 @@ final class ClassManifest
         private readonly bool $includeTestOnly,
         private readonly Parser $parser,
         private readonly TestOnlyFinderVisitor $testOnlyFinderVisitor,
+        private readonly ?FileCacheStorage $cacheStorage = null,
     ) {
-        $this->classMap = $this->generateClassMap();
+        // Try loading from file cache
+        $cacheKey = null;
+        $cached = null;
 
-        foreach ($this->classMap->map as $className => $path) {
-            $this->addClass($className, $path);
+        if ($this->cacheStorage !== null) {
+            $cacheKey = $this->fileFinder->getClassMapCacheKey();
+            $cached = $this->cacheStorage->load($cacheKey);
         }
 
-        // Register `Page` if it does not exist
-        if (!$this->hasClass('Page')) {
-            $this->addClass('Page', __DIR__ . '/../../stubs/Page.php');
-        }
+        if ($cached !== null) {
+            // Restore from cache
+            $this->classMap = new ClassMap();
 
-        // Register `PageController` if it does not exist
-        if (!$this->hasClass('PageController')) {
-            $this->addClass('PageController', __DIR__ . '/../../stubs/PageController.php');
-        }
-
-        // Remove excluded classes
-        foreach ($this->excludedClasses as $excludedClass) {
-            if (!$this->hasClass($excludedClass)) {
-                continue;
+            foreach ($cached['classMapEntries'] as $className => $path) {
+                $this->classMap->addClass($className, $path);
             }
 
-            $this->removeClass($excludedClass);
-        }
+            $this->classes = $cached['classes'];
+        } else {
+            // Full generation (slow path)
+            $this->classMap = $this->generateClassMap();
 
-        $this->sort();
+            foreach ($this->classMap->map as $className => $path) {
+                $this->addClass($className, $path);
+            }
+
+            // Register `Page` if it does not exist
+            if (!$this->hasClass('Page')) {
+                $this->addClass('Page', __DIR__ . '/../../stubs/Page.php');
+            }
+
+            // Register `PageController` if it does not exist
+            if (!$this->hasClass('PageController')) {
+                $this->addClass('PageController', __DIR__ . '/../../stubs/PageController.php');
+            }
+
+            // Remove excluded classes
+            foreach ($this->excludedClasses as $excludedClass) {
+                if (!$this->hasClass($excludedClass)) {
+                    continue;
+                }
+
+                $this->removeClass($excludedClass);
+            }
+
+            $this->sort();
+
+            // Save to file cache
+            if ($this->cacheStorage !== null && $cacheKey !== null) {
+                $this->cacheStorage->save($this->classMap->map, $this->classes, $cacheKey);
+            }
+        }
     }
 
     /**

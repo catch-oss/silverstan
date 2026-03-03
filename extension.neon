@@ -41,6 +41,10 @@ services:
         class: Cambis\Silverstan\ConfigurationResolver\Middleware\InheritanceMiddleware
         tags: [silverstan.configurationResolver.middleware]
     -
+        class: Cambis\Silverstan\ClassManifest\FileCacheStorage
+        arguments:
+            cacheDir: %currentWorkingDirectory%/silverstripe-cache/silverstan
+    -
         class: Cambis\Silverstan\ClassManifest\ClassManifest
         arguments:
             excludedClasses:
